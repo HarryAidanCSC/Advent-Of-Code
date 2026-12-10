@@ -1,5 +1,8 @@
 with open("2026/09/input.txt") as file:
     lines = {(i, j): v for i, row in enumerate(file) for j, v in enumerate(row.strip())}
+import sys
+
+sys.setrecursionlimit(10_000)
 DIRS = {
     (1, 0): {"|", "L", "J"},  # Connect to below
     (0, 1): {"7", "-", "J"},  # Connect to right,
@@ -80,9 +83,7 @@ while True:
             new_elem = fix_valid(c)
             lines[key] = new_elem
             changes += 1
-    #     break
-    # break
-    print(f"# Changes this round: {changes}")
+
     if changes == 0:
         break
 
@@ -121,4 +122,85 @@ def calc_cost():
     return total_cost
 
 
-print(calc_cost())
+print(f"Part One: {calc_cost()}")
+
+
+# Part Two
+# If we are not connected to this coord, what could we be
+ALL = {"|", "-", "7", "F", "J", "L"}
+DIR_OPTS = list(zip(DIRS.items(), [{"|", "F", "7"}, {"-", "F", "L"}, {"|", "J", "L"}, {"-", "J", "7"}]))
+
+
+def determine_candidate(key, lines):
+    cands = set(ALL)
+    for ((di, dj), valid), opts in DIR_OPTS:
+        v = lines.get((key[0] + di, key[1] + dj))
+        if v in valid:
+            cands &= opts
+        elif v != ".":
+            cands -= opts
+        if not cands:
+            break
+    return cands
+
+
+def get_mrv(lines):
+    key, best, unsolved = None, None, 0
+    for k, v in lines.items():
+        if v == ".":
+            unsolved += 1
+            cands = determine_candidate(k, lines)
+            if best is None or len(cands) < len(best):
+                key, best = k, cands
+                if len(cands) == 0:
+                    break
+    return key, best, unsolved
+
+
+PIPE_DIRS = {
+    "|": {(1, 0), (-1, 0)},
+    "-": {(0, 1), (0, -1)},
+    "F": {(1, 0), (0, 1)},
+    "7": {(1, 0), (0, -1)},
+    "L": {(-1, 0), (0, 1)},
+    "J": {(-1, 0), (0, -1)},
+}
+
+
+def loop_size(start, lines):
+    seen, stack = set(), [start]
+    while stack:
+        k = stack.pop()
+        if k in seen:
+            continue
+        v = lines.get(k)
+        if v not in PIPE_DIRS:
+            return None
+        seen.add(k)
+        for di, dj in PIPE_DIRS[v]:
+            stack.append((k[0] + di, k[1] + dj))
+    return len(seen)
+
+
+N_PIPES = sum(v != "#" for v in lines.values())
+
+
+def dfs(lines):
+    next_key, cands, n_unsolved = get_mrv(lines)
+    if n_unsolved == 0:
+        return lines
+    if not cands:
+        return None
+    for cand in cands:
+        lines[next_key] = cand
+        size = loop_size(next_key, lines)
+        if size is None or size == N_PIPES:
+            result = dfs(lines)
+            if result is not None:
+                return result
+        lines[next_key] = "."
+    return None
+
+
+lines = dfs(lines)
+print(f"Part Two: {calc_cost()}")
